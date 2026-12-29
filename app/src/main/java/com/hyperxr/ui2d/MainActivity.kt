@@ -154,6 +154,9 @@ enum class Section(val title: String) {
     DEVICE("Dispositivo e diagnóstico"), ACCESSIBILITY("Acessibilidade"), NETWORK("Rede"),
 }
 
+/** Lean build: sections of the parts that were left out. */
+private val LEFT_OUT = setOf(Section.IMPORTS, Section.PEOPLE, Section.MINECRAFT, Section.HYPERCONTROLLER)
+
 @Composable
 private fun Root(a: MainActivity) {
     var section by remember { mutableStateOf(a.intent?.getStringExtra(MainActivity.EXTRA_SECTION)?.let { n -> Section.entries.firstOrNull { it.name == n } } ?: Section.HOME) }
@@ -166,7 +169,7 @@ private fun Root(a: MainActivity) {
         ) {
             Text("HyperMagic", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = HxColors.text, modifier = Modifier.padding(8.dp))
             Text("Configurações e gerenciamento", fontSize = 12.sp, color = HxColors.dim, modifier = Modifier.padding(start = 8.dp, bottom = 12.dp))
-            Section.entries.forEach { s ->
+            Section.entries.filter { it !in LEFT_OUT }.forEach { s ->
                 val sel = s == section
                 Text(
                     s.title,

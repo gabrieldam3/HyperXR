@@ -72,7 +72,10 @@ object BuiltinApps {
     /** Package ids that earlier versions bundled and that are no longer part of HyperXR. */
     val RETIRED_PACKAGES = listOf("com.hyperxr.stillshot", "com.hyperxr.forgelab", "com.hyperxr.primalrush")
 
-    val all: List<AppEntry> = listOf(
+    /** Lean build: apps left out (games, people, files, app installation and what needs notifications). */
+    private val LEFT_OUT = setOf("hx:loja", "hx:people", "hx:files", "hx:gallery", "hx:importapk", "hx:appworld")
+
+    val all: List<AppEntry> = (listOf(
         AppEntry("hx:loja", "Loja", AppKind.SYSTEM_PANEL, AppCategory.SYSTEM, "shop", "loja",
             runtime = "HyperMagic", compatibility = "Jogos HyperMagic, OpenXR, Cardboard, Minecraft e apps",
             limitations = "Jogos OpenXR vêm das páginas dos autores e passam pelo Corrigir APK"),
@@ -157,7 +160,7 @@ object BuiltinApps {
             limitations = "WhatsApp Web targets desktop browsers; may require desktop mode or the external browser"),
         AppEntry("web:facebook", "Facebook", AppKind.WEB, AppCategory.WEB, "facebook", "https://m.facebook.com"),
         AppEntry("web:instagram", "Instagram", AppKind.WEB, AppCategory.WEB, "instagram", "https://www.instagram.com"),
-    )
+    )).filter { it.id !in LEFT_OUT && it.category != AppCategory.HYPERXR_GAME }
 
     fun byId(id: String): AppEntry? = all.firstOrNull { it.id == id }
 }

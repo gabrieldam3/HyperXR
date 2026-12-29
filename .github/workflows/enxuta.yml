@@ -1,0 +1,65 @@
+# Lean build of HyperMagic for one phone (arm64): no notification access, files, microphone,
+# app installation, games or social part. Runs by hand or when the branch "enxuta" changes, and
+# leaves the APK as an artifact of the run.
+name: Versão enxuta
+
+on:
+  push:
+    branches: ["enxuta"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enxuta
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK, NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Tests
+        run: ./gradlew :core:test --no-daemon
+
+      - name: APK (arm64)
+        run: |
+          ./gradlew :app:assembleDebug -PhxAbi=arm64-v8a --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk HyperMagic-enxuta.apk
+
+      # the finished APK must not ask for what was cut, not even through a library
+      - name: Permissions of the finished APK
+        run: |
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          "$BT/aapt2" dump permissions HyperMagic-enxuta.apk | tee permissoes.txt
+          "$BT/aapt2" dump xmltree --file AndroidManifest.xml HyperMagic-enxuta.apk > manifesto.txt
+          unzip -l HyperMagic-enxuta.apk > conteudo.txt
+          if grep -nE "RECORD_AUDIO|EXTERNAL_STORAGE|READ_MEDIA|REQUEST_INSTALL_PACKAGES|_SMS|BIND_NOTIFICATION_LISTENER_SERVICE|BIND_ACCESSIBILITY_SERVICE" permissoes.txt manifesto.txt; then
+            echo "::error::a permission that was cut came back"; exit 1
+          fi
+          if grep -nE "\.apk$" conteudo.txt; then echo "::error::another APK is packed inside"; exit 1; fi
+          ls -lh HyperMagic-enxuta.apk; sha256sum HyperMagic-enxuta.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HyperMagic-enxuta
+          path: |
+            HyperMagic-enxuta.apk
+            permissoes.txt
+          retention-days: 30

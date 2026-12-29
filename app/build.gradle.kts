@@ -91,16 +91,7 @@ tasks.named("preBuild") { dependsOn(packHyperx) }
 // Robolectric's Android jar comes through Gradle (its own downloader can't use the proxy)
 val robolectricSdk: Configuration by configurations.creating
 
-/** Companion APKs shipped inside HyperXR: HyperXR Daydream (:vrcore), HyperConnect (:hyperconnect) and the OpenXR broker (:broker). */
-val daydreamAssets = tasks.register<Sync>("daydreamAssets") {
-    group = "hyperxr"
-    dependsOn(":vrcore:assembleDebug", ":hyperconnect:assembleDebug", ":broker:assembleDebug")
-    from(project(":vrcore").layout.buildDirectory.file("outputs/apk/debug/vrcore-debug.apk")) { rename { "hyperxr-daydream.apk" }; into("compat") }
-    from(project(":hyperconnect").layout.buildDirectory.file("outputs/apk/debug/hyperconnect-debug.apk")) { rename { "hyperconnect.apk" }; into("compat") }
-    from(project(":broker").layout.buildDirectory.file("outputs/apk/debug/broker-debug.apk")) { rename { "hyperxr-broker.apk" }; into("compat") }
-    into(layout.buildDirectory.dir("generated/daydream-assets"))
-}
-android.sourceSets["main"].assets.srcDir(daydreamAssets)
+// Lean build: the companion APKs (Daydream, HyperConnect, OpenXR broker) are not packed inside the app.
 
 dependencies {
     implementation(project(":core"))

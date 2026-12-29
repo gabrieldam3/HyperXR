@@ -57,16 +57,16 @@ class LauncherAndSettingsTest {
     }
 
     @Test fun dockPinUnpinReorder() {
-        var s = com.hyperxr.settings.LauncherSettings(pinned = listOf("hx:browser", "hx:files"))
+        var s = com.hyperxr.settings.LauncherSettings(pinned = listOf("hx:browser", "hx:settings"))
         s = model.pin(s, "hx:clock")
         s = model.pin(s, "hx:clock")
-        assertEquals(listOf("hx:browser", "hx:files", "hx:clock"), s.pinned)
+        assertEquals(listOf("hx:browser", "hx:settings", "hx:clock"), s.pinned)
         s = model.move(s, "hx:clock", 0)
-        assertEquals(listOf("hx:clock", "hx:browser", "hx:files"), s.pinned)
+        assertEquals(listOf("hx:clock", "hx:browser", "hx:settings"), s.pinned)
         s = model.move(s, "hx:clock", 99)
         assertEquals("hx:clock", s.pinned.last())
         s = model.unpin(s, "hx:browser")
-        assertEquals(listOf("hx:files", "hx:clock"), s.pinned)
+        assertEquals(listOf("hx:settings", "hx:clock"), s.pinned)
         assertEquals(2, model.dockApps(s).size)
     }
 

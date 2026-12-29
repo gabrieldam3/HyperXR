@@ -198,8 +198,7 @@ class ThemedHomePanel(private val a: LauncherActions) : XrPanel(1.9f, 1.06f, tit
         c.label("Acesso rápido", qx + 24f, 228f, 28f, dim)
         val quick = listOf(Triple("q:settings", "settings", "Ajustes") to { open("hx:settings") },
             Triple("q:windows", "dashboard", "Janelas") to { a.toggleWindows() },
-            Triple("q:worlds", "public", "Ambientes") to { open("hx:store") },
-            Triple("q:people", "group", "Pessoas") to { open("hx:people") })
+            Triple("q:worlds", "public", "Ambientes") to { open("hx:store") })
         var qy = 284f
         for ((t, act) in quick) { pillButton(c, t.first, t.second, t.third, RectF(qx + 20f, qy, c.w - 70f, qy + 76f), Color.rgb(36, 46, 62), Color.WHITE, 8f, act); qy += 88f }
         // bottom bar
@@ -266,7 +265,7 @@ class ThemedHomePanel(private val a: LauncherActions) : XrPanel(1.9f, 1.06f, tit
         val dw = 760f; val dock = RectF(c.w / 2 - dw / 2, c.h - 130f, c.w / 2 + dw / 2, c.h - 40f)
         fill(c, dock, 45f, Color.argb(200, 30, 36, 50))
         var bx = dock.left + 30f
-        for ((id, g) in listOf("d:home" to "apps", "d:store" to "public", "d:people" to "group", "d:windows" to "dashboard", "d:camera" to "photo_camera", "d:settings" to "settings")) {
+        for ((id, g) in listOf("d:home" to "apps", "d:store" to "public", "d:windows" to "dashboard", "d:camera" to "photo_camera", "d:settings" to "settings")) {
             pillButton(c, id, g, null, RectF(bx, dock.top + 13f, bx + 64f, dock.top + 77f), Color.argb(50, 255, 255, 255), XrTheme.text) {
                 when (id) { "d:home" -> { shelf = Shelf.ALL; page = 0 }; "d:store" -> open("hx:store"); "d:people" -> open("hx:people"); "d:windows" -> a.toggleWindows(); "d:camera" -> open("hx:camera_share"); else -> open("hx:settings") }
             }
@@ -299,7 +298,7 @@ class ThemedHomePanel(private val a: LauncherActions) : XrPanel(1.9f, 1.06f, tit
         // bottom row of buttons
         val by = c.h - 120f
         var bx = 340f
-        for ((id, g, l) in listOf(Triple("b:settings", "settings", "Ajustes"), Triple("b:gallery", "landscape", "Galeria"), Triple("b:windows", "dashboard", "Janelas"))) {
+        for ((id, g, l) in listOf(Triple("b:settings", "settings", "Ajustes"), Triple("b:windows", "dashboard", "Janelas"))) {
             pillButton(c, id, g, l, RectF(bx, by, bx + 250f, by + 76f), Color.rgb(52, 52, 58), Color.WHITE, 14f) {
                 when (id) { "b:settings" -> open("hx:settings"); "b:gallery" -> open("hx:gallery"); else -> a.toggleWindows() }
             }

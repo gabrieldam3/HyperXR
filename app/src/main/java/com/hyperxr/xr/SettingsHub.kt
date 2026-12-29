@@ -103,17 +103,6 @@ class SettingsHubPanel(private val a: LauncherActions, private val open: (String
             Item.Toggle("HyperConnect", "Outro celular como controle, por Bluetooth", { it.controllers.hyperConnect }) { s, v -> s.copy(controllers = s.controllers.copy(hyperConnect = v)) },
             Item.Toggle("Vibração no HyperConnect", "O celular controle vibra ao apontar um botão", { it.controllers.hyperConnectHaptics }) { s, v -> s.copy(controllers = s.controllers.copy(hyperConnectHaptics = v)) },
             Item.Toggle("Controle por cor", "Controle com adesivos coloridos, achado pela câmera (calibre nas configurações 2D)", { it.controllers.colorController }) { s, v -> s.copy(controllers = s.controllers.copy(colorController = v)) },
-            Item.Action("Enviar o app HyperConnect", "Instale no outro celular, pareie os dois e conecte") {
-                hyperConnectMessage = CompatLayer.shareHyperConnect(HyperXRApp.instance)
-            },
-            Item.Info("Controle Daydream") { daydreamMessage.ifEmpty { CompatLayer.daydreamStatus(HyperXRApp.instance) } },
-            Item.Action("Instalar HyperMagic Daydream", "Joy-Con como controle Daydream nos apps GVR") {
-                daydreamMessage = "Instalando..."
-                CompatLayer.installDaydream(HyperXRApp.instance) { msg -> daydreamMessage = msg; Diagnostics.log("HyperMagic Daydream: $msg") }
-            },
-            Item.Action("Configurar controle Daydream", "Permissão do Joy-Con, eixos e teste ao vivo") {
-                daydreamMessage = if (CompatLayer.openDaydream(HyperXRApp.instance)) "Aberto na tela do celular" else "Instale o HyperMagic Daydream primeiro"
-            },
             Item.Toggle("Joy-Con", "Usar Joy-Cons como controles", { it.controllers.joyConEnabled }) { s, v -> s.copy(controllers = s.controllers.copy(joyConEnabled = v)) },
         )),
         Category("accessibility", "accessibility_new", "Acessibilidade", "Clique por olhar, toque na tela", listOf(
