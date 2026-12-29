@@ -146,8 +146,6 @@ class QuickSettingsPanel(private val a: LauncherActions, private val activity: a
             listOf(
                 Triple("apps", "Biblioteca", a.libraryOpen()) to { a.toggleLibrary() },
                 Triple("dashboard", "Áreas de trabalho", false) to { open("workspaces") },
-                Triple("storefront", "Loja", false) to { open("loja") },
-                Triple("group", "Pessoas", false) to { open("people") },
                 Triple("emoji_events", "Missões e conquistas", false) to { open("missions") },
                 Triple("power_settings_new", "Sair para a tela 2D", false) to { a.exitToSettings() },
             ),

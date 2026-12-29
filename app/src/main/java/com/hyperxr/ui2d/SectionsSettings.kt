@@ -130,10 +130,13 @@ fun GraphicsSection(a: MainActivity) {
         if (g.npuEnhance) SliderRow("Força da melhoria", g.enhanceStrength, 0f..1f, { "${(it * 100).toInt()}%" }) { v ->
             a.update { it.copy(graphics = it.graphics.copy(enhanceStrength = v)) }
         }
-        ToggleRow("Câmera em tela cheia (MR)", g.passthroughFill, "Preenche cada olho com a câmera. Desligado: tamanho angular real, com bordas") { v ->
-            a.update { it.copy(graphics = it.graphics.copy(passthroughFill = v)) }
+        ToggleRow("Câmera ultra-angular", g.wideCamera, "Vê mais para os lados e a mão perto do corpo. Desligada: câmera principal com ARCore, que prende as janelas no lugar quando você anda e mede a profundidade do quarto. Vale na próxima entrada no óculos") { v ->
+            a.update { it.copy(graphics = it.graphics.copy(wideCamera = v)) }
         }
-        ToggleRow("Profundidade estéreo no conteúdo virtual em MR", g.stereoInMixedReality, "Desligado: mãos e painéis ficam exatamente sobre a imagem da câmera (que é mono)") { v ->
+        ToggleRow("Tamanho real", g.trueScale, "O quarto e os menus do tamanho que têm de verdade. Desligado: a câmera é ampliada até encher a lente") { v ->
+            a.update { it.copy(graphics = it.graphics.copy(trueScale = v)) }
+        }
+        ToggleRow("3D na realidade mista", g.stereoInMixedReality, "Uma imagem para cada olho, com a mão e o quarto em profundidade. Desligado: a mesma imagem nos dois") { v ->
             a.update { it.copy(graphics = it.graphics.copy(stereoInMixedReality = v)) }
         }
         ChoiceRow("Taxa alvo", listOf(60, 72, 90, 120), g.targetFps, { "$it fps" }) { v -> a.update { it.copy(graphics = it.graphics.copy(targetFps = v)) } }

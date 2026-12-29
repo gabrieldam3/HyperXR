@@ -18,6 +18,14 @@ class SettingsMigrationTest {
         assertEquals(HandVisual.AURA, v1.handTracking.handVisual)
     }
 
+    @Test fun olderSettingsGetRealSizeAnd3D() {
+        val old = HyperSettings(version = 5).let { it.copy(graphics = it.graphics.copy(stereoInMixedReality = false, passthroughFill = false, ipdMm = 61f, viewerId = "shinecon-g10")) }
+        val g = HyperSettings.migrate(old).graphics
+        assertTrue(g.stereoInMixedReality && g.trueScale && g.wideCamera && g.passthroughFill)
+        assertEquals("the headset stays the chosen one", "shinecon-g10", g.viewerId)
+        assertEquals(61f, g.ipdMm, 0f)
+    }
+
     @Test fun aChoiceMadeOnTheCurrentVersionIsKept() {
         val now = HyperSettings(controllers = ControllerSettings(dwellClick = true))
         assertTrue(HyperSettings.migrate(now).controllers.dwellClick)

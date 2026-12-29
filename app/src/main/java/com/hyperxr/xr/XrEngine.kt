@@ -231,7 +231,7 @@ class XrEngine(
         if (settings.graphics.bootAnimation && !bootPlayed) {
             try { boot.init(); bootActive = true; bootPlayed = true } catch (t: Throwable) { Diagnostics.log("Boot animation off: ${t.message}") }
         }
-        renderer.passthroughFill = settings.graphics.passthroughFill
+        renderer.passthroughFill = settings.graphics.passthroughFill || settings.graphics.trueScale
         renderer.enhancer?.release(); renderer.enhancer = null
         if (settings.graphics.npuEnhance) {
             renderer.enhancer = runCatching {
@@ -261,7 +261,8 @@ class XrEngine(
             (settings.headTracking.source == com.hyperxr.settings.HeadTrackingSource.AUTO && !com.hyperxr.headtracking.VisualGyroTracker.hasGyroscope(activity))
         val forced3Dof = settings.headTracking.source == com.hyperxr.settings.HeadTrackingSource.ROTATION_VECTOR_3DOF || useVisualGyro
         when (decision.mode) {
-            XrMode.MIXED_REALITY_ARCORE -> if (forced3Dof) startCameraPassthrough() else {
+            // the ultra-wide lens sees more but ARCore only runs on the main camera
+            XrMode.MIXED_REALITY_ARCORE -> if (forced3Dof || wideCamera != null) startCameraPassthrough() else {
                 val ar = ArCoreSession(activity).also { it.gyro = gyroHistory(); it.displayRotation = displayRotation() }
                 val depth = ar.create(settings.handTracking.useArCoreDepth, settings.handTracking.prefer60FpsOverDepth)
                 app.capabilities.updateDepthSupport(depth)
@@ -323,8 +324,15 @@ class XrEngine(
         content.onGlInit(ctx)
     }
 
+    /** The ultra-wide lens, when it is wanted and the phone offers it. */
+    private val wideCamera by lazy {
+        if (!settings.graphics.wideCamera) null
+        else runCatching { com.hyperxr.mixedreality.BackCamera.wide(activity.getSystemService(android.hardware.camera2.CameraManager::class.java)) }.getOrNull()
+            .also { if (it == null) Diagnostics.log("Ultra-wide camera: not offered by this phone, using the main one") }
+    }
+
     private fun startCameraPassthrough() {
-        val cam = CameraPassthrough(activity)
+        val cam = CameraPassthrough(activity, wideCamera)
         cam.displayRotation = displayRotation()
         val visual = if (useVisualGyro) com.hyperxr.headtracking.VisualGyroTracker(activity, displayRotation()) else null
         cam.onCpuFrame = { img, intr ->
@@ -495,6 +503,7 @@ class XrEngine(
             val monoMr = scene.background == com.hyperxr.rendering.Background.PASSTHROUGH && ctx.passthroughAvailable && !settings.graphics.stereoInMixedReality
             val ipd = if (monoMr) 0f else settings.graphics.ipdMm / 1000f
             for (eye in 0..1) { eyes[eye].index = eye; setupEye(eyes[eye], if (eye == 0) -ipd / 2 else ipd / 2) }
+            updateParallax(camera.takeIf { ipd > 0f && scene.background == Background.PASSTHROUGH }, dt)
             for (eye in 0..1) renderEye(eyes[eye], compositor.eyeTarget(eye), camera)
             timewarp()
             compositor.composite(settings.graphics)
@@ -577,7 +586,8 @@ class XrEngine(
             if (!overCamera) { if (!realHandsDrawn) aura.render(handList, eye, target.fbo, target.width, target.height) }
             else for (h in drawnHands) {
                 if (!h.isUsable) continue
-                if (hands.imageHand(h.handedness, imgHand, System.nanoTime() - DISPLAYED_CAMERA_AGE_NS) && imageToEye(imgHand, eye, camera!!, target.width, target.height)) {
+                if (hands.imageHand(h.handedness, imgHand, System.nanoTime() - DISPLAYED_CAMERA_AGE_NS) && imageToTan(imgHand, camera!!, tanHand)) {
+                    tanToEye(tanHand, eye, target.width, target.height)
                     val fade = if (h.state == com.hyperxr.handtracking.TrackingState.LOST_PREDICTING) 0.85f else 1f
                     aura.renderScreen(eyePx, fade, target.fbo, target.width, target.height)
                 } else {
@@ -599,25 +609,71 @@ class XrEngine(
     private val eyePx = FloatArray(com.hyperxr.handtracking.HandJoint.COUNT * 2)
     private val single = arrayListOf(drawnHands[0])
 
-    /**
-     * Camera image (sensor orientation, 0..1) to this eye's viewport pixels (y up): the inverse of
-     * how the passthrough is drawn (fill crop, then the view-to-CPU-image matrix).
-     */
-    private fun imageToEye(img: FloatArray, eye: EyeView, camera: CameraImageSource, w: Int, h: Int): Boolean {
+    /** Camera image (sensor orientation, 0..1) to view tangents (x right, y up): the inverse of the view-to-CPU-image matrix. */
+    private fun imageToTan(img: FloatArray, camera: CameraImageSource, out: FloatArray): Boolean {
         val m = camera.cpuMatrix
         val det = m[0] * m[5] - m[4] * m[1]
         if (kotlin.math.abs(det) < 1e-9f) return false
-        val (cropU, cropV) = com.hyperxr.rendering.SceneRenderer.fillCrop(eye.proj[5] / eye.proj[0], camera)
         for (j in 0 until com.hyperxr.handtracking.HandJoint.COUNT) {
             val cx = img[j * 2] - m[12]; val cy = img[j * 2 + 1] - m[13]
             val u = (m[5] * cx - m[4] * cy) / det
             val v = (-m[1] * cx + m[0] * cy) / det
-            val su = 0.5f + (u - 0.5f) / cropU
-            val sv = 0.5f + (v - 0.5f) / cropV
-            eyePx[j * 2] = su * w
-            eyePx[j * 2 + 1] = (1f - sv) * h
+            out[j * 2] = (u - 0.5f) * 2f * camera.regionTanX
+            out[j * 2 + 1] = (0.5f - v) * 2f * camera.regionTanY
         }
         return true
+    }
+
+    /** The hand in the camera's view to this eye's viewport pixels (y up), moved by its distance like the image under it. */
+    private fun tanToEye(tan: FloatArray, eye: EyeView, w: Int, h: Int) {
+        val palm = com.hyperxr.handtracking.HandJoint.MIDDLE_MCP * 2
+        val shift = if (renderer.parallax.active) eye.offsetX * renderer.parallax.field.at(tan[palm], tan[palm + 1]) else 0f
+        for (j in 0 until com.hyperxr.handtracking.HandJoint.COUNT) {
+            eyePx[j * 2] = ((tan[j * 2] - shift) * eye.proj[0] - eye.proj[8] + 1f) / 2f * w
+            eyePx[j * 2 + 1] = (tan[j * 2 + 1] * eye.proj[5] - eye.proj[9] + 1f) / 2f * h
+        }
+    }
+    private val tanHand = FloatArray(com.hyperxr.handtracking.HandJoint.COUNT * 2)
+
+    private val handTan = Array(2) { FloatArray(com.hyperxr.handtracking.HandJoint.COUNT * 2) }
+    private val handInv = FloatArray(2)
+    private val handWeight = FloatArray(2)
+    private val forward = Vec3()
+    private val toJoint = Vec3()
+    private var parallaxBytes: ByteArray? = null
+
+    /**
+     * How near the room and the hands are, for the camera image of each eye (null: the same image
+     * for both). The hands' distance comes from tracking, the room's from the Depth API when ARCore
+     * runs, otherwise from a plain room around you.
+     */
+    private fun updateParallax(camera: CameraImageSource?, dt: Float) {
+        val p = renderer.parallax
+        p.active = camera != null && camera.hasFrame
+        if (!p.active || camera == null) return
+        val head = input.head
+        head.orientation.rotate(forward.set(0f, 0f, -1f), forward)
+        val ar = arCore
+        if (ar != null && ar.depthEnabled) {
+            if (ctx.frameIndex % 2 == 0L) ar.depthCentimetres(parallaxBytes)?.let { (bytes, w, h) ->
+                parallaxBytes = bytes
+                p.field.measure(bytes, w, h, ar.depthMatrix, ar.regionTanX, ar.regionTanY)
+            }
+        } else p.field.clearMeasured()
+        p.field.room(head.orientation)
+        for (i in 0..1) {
+            val h = drawnHands[i]
+            val seen = h.isUsable && hands.imageHand(h.handedness, imgHand, System.nanoTime() - DISPLAYED_CAMERA_AGE_NS) && imageToTan(imgHand, camera, handTan[i])
+            if (seen) {
+                var z = 0f
+                for (j in PALM) z += toJoint.set(h.joints[j]).sub(head.position).dot(forward) / PALM.size
+                val inv = 1f / z.coerceIn(0.22f, 1.2f)
+                handInv[i] = if (handWeight[i] < 0.05f) inv else handInv[i] + (inv - handInv[i]) * (12f * dt).coerceAtMost(1f)
+            }
+            handWeight[i] += ((if (seen) 1f else 0f) - handWeight[i]) * ((if (seen) 14f else 7f) * dt).coerceAtMost(1f)
+            p.field.hand(handTan[i], handInv[i], handWeight[i])
+        }
+        p.upload()
     }
     private val handList by lazy { drawnHands.toList() }
 
@@ -625,6 +681,7 @@ class XrEngine(
     private val eyeOffset = Vec3()
     private fun setupEye(eye: EyeView, offsetX: Float) {
         val head = input.head
+        eye.offsetX = offsetX
         head.orientation.rotate(eyeOffset.set(offsetX, 0f, 0f), eye.position).add(head.position)
         Mat4.compose(eye.position, head.orientation, 1f, 1f, 1f, headMatrix)
         Mat4.invertRigid(headMatrix, eye.view)
@@ -632,7 +689,11 @@ class XrEngine(
         val cam: CameraImageSource? = arCore ?: passthrough
         val tv: Float
         val th: Float
-        if (renderer.passthroughFill && scene.background == com.hyperxr.rendering.Background.PASSTHROUGH && cam != null && cam.hasFrame) {
+        if (settings.graphics.trueScale) {
+            // what the lenses show, at its real size; the camera image takes its own part of it
+            tv = compositor.realTanV(settings.graphics)
+            th = tv * a
+        } else if (renderer.passthroughFill && scene.background == com.hyperxr.rendering.Background.PASSTHROUGH && cam != null && cam.hasFrame) {
             // Render with exactly the field of view the camera image is shown with, so virtual
             // content (hands, panels) keeps its real size and position over the passthrough.
             val (cu, cv) = SceneRenderer.fillCrop(a, cam)
@@ -992,6 +1053,8 @@ class XrEngine(
         private const val SELECT_BITS = 128 or 1 or 4
         private val DEPTH_ATTACHMENT = intArrayOf(GLES30.GL_DEPTH_ATTACHMENT)
         /** Distance at which the boundary warning shows the camera fully. */
+        /** The joints whose distance stands for the hand's: wrist and middle knuckle. */
+        private val PALM = intArrayOf(com.hyperxr.handtracking.HandJoint.WRIST, com.hyperxr.handtracking.HandJoint.MIDDLE_MCP)
         private const val BOUNDARY_FULL_M = 0.35f
     }
 

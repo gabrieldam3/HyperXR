@@ -31,7 +31,7 @@ import kotlin.math.atan
  * (displayed as the MR background) and one small YUV stream for hand tracking. This is a mono
  * camera feed with 3DoF head tracking; latency is measured from the sensor timestamp.
  */
-class CameraPassthrough(private val context: Context) : CameraImageSource {
+class CameraPassthrough(private val context: Context, /** The ultra-wide lens to use, or null for the main camera. */ private val wide: BackCamera? = null) : CameraImageSource {
     override var textureId = 0; private set
     override val texMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
     override var fovX = 1.1f; private set
@@ -79,12 +79,11 @@ class CameraPassthrough(private val context: Context) : CameraImageSource {
 
     /** GL thread: create the OES texture, then open the camera. */
     @SuppressLint("MissingPermission")
-    fun start(cpuSize: Size = Size(640, 480)) {
+    fun start(cpuSize: Size = if (wide != null) Size(960, 720) else Size(640, 480)) {
         textureId = Gl.externalTexture()
         val cm = context.getSystemService(CameraManager::class.java)
-        val id = cm.cameraIdList.firstOrNull {
-            cm.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraMetadata.LENS_FACING_BACK
-        } ?: run { error = "No back camera"; return }
+        val picked = wide ?: BackCamera.main(cm) ?: run { error = "No back camera"; return }
+        val id = picked.id
         val ch = cm.getCameraCharacteristics(id)
         realtimeTimestamps = ch.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) == CameraMetadata.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME
         val map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
@@ -99,6 +98,8 @@ class CameraPassthrough(private val context: Context) : CameraImageSource {
             .filter { it.width * 9 == it.height * 16 || it.width * 3 == it.height * 4 }
             .filter { sz -> runCatching { map.getOutputMinFrameDuration(SurfaceTexture::class.java, sz) }.getOrDefault(0L).let { it == 0L || it <= maxFrameNs } }
             .sortedWith(compareBy({ -(it.width * it.height) }, { if (it.width * 9 == it.height * 16) 0 else 1 }))
+            // the wide lens: the tall picture first (hands low in the view), no larger than the eyes can show
+            .let { l -> if (wide == null) l else l.filter { it.width <= 2560 }.ifEmpty { l }.sortedBy { if (it.width * 3 == it.height * 4) 0 else 1 } }
             .ifEmpty { listOf(Size(1280, 720)) }
         val previewSize = sizes.first()
         imageAspect = previewSize.width.toFloat() / previewSize.height
@@ -110,9 +111,12 @@ class CameraPassthrough(private val context: Context) : CameraImageSource {
         val focal = ch.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
         if (sensor != null && focal != null) {
             val aspect = previewSize.width.toFloat() / previewSize.height
-            fovX = 2f * atan(sensor.width / (2f * focal))
-            fovY = 2f * atan((sensor.width / aspect) / (2f * focal))
-            val fxPx = cpu.width * focal / sensor.width
+            // zooming out below 1 widens the picture by as much
+            val halfW = sensor.width / (2f * focal) / picked.zoom
+            fovX = 2f * atan(halfW)
+            fovY = 2f * atan(halfW / aspect)
+            val fxPx = cpu.width / (2f * halfW)
+            Diagnostics.log("Passthrough camera ${picked.id}${if (wide != null) " (ultra-wide, zoom ${picked.zoom})" else ""}: ${Math.toDegrees(fovX.toDouble()).toInt()} degrees across")
             intrinsics = CameraIntrinsics(fxPx, fxPx, cpu.width / 2f, cpu.height / 2f, cpu.width, cpu.height)
         }
 
@@ -147,6 +151,7 @@ class CameraPassthrough(private val context: Context) : CameraImageSource {
         val size = sizes.getOrNull(attempt) ?: run { error = "Camera session configuration failed"; return }
         surfaceTexture?.setDefaultBufferSize(size.width, size.height)
         imageAspect = size.width.toFloat() / size.height
+        fovY = 2f * atan(kotlin.math.tan(fovX / 2) / imageAspect)
         updateCpuMatrix()
         val targets = listOf(surface!!, reader!!.surface)
         @Suppress("DEPRECATION")
@@ -164,6 +169,11 @@ class CameraPassthrough(private val context: Context) : CameraImageSource {
                     // the camera's own image clean-up in its quickest form: no frame of delay inside the ISP
                     set(CaptureRequest.NOISE_REDUCTION_MODE, CameraMetadata.NOISE_REDUCTION_MODE_FAST)
                     set(CaptureRequest.EDGE_MODE, CameraMetadata.EDGE_MODE_FAST)
+                    if (wide != null) {
+                        // straight lines straight, so the picture fits what the lens of the headset shows
+                        if (android.os.Build.VERSION.SDK_INT >= 28) set(CaptureRequest.DISTORTION_CORRECTION_MODE, CameraMetadata.DISTORTION_CORRECTION_MODE_FAST)
+                        if (android.os.Build.VERSION.SDK_INT >= 30 && wide.zoom < 1f) set(CaptureRequest.CONTROL_ZOOM_RATIO, wide.zoom)
+                    }
                 }
                 s.setRepeatingRequest(req.build(), null, handler)
             }

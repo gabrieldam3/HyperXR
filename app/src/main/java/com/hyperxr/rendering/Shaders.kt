@@ -182,19 +182,61 @@ void main() {
     fragColor = vec4(c, uAlpha);
 }"""
 
-    /** Camera image covering the whole eye viewport (centre crop to the eye aspect). */
-    const val OES_FULL_VS = """#version 300 es
+    /**
+     * The camera image where each eye really sees it: [uEyeTan] is what the eye's picture covers (half
+     * extents and centre, tangents), [uRegion] what the camera's covers. With [uEyeX] (metres from the
+     * camera to this eye) every point moves by how near it is ([uInv], see ParallaxField), so the room
+     * and the hands have depth. Outside the camera's picture the image fades to dark.
+     */
+    const val OES_VIEW_VS = """#version 300 es
 layout(location=0) in vec3 aPos;
+uniform vec4 uEyeTan;
+out vec2 vTan;
+void main() { vTan = aPos.xy * uEyeTan.xy + uEyeTan.zw; gl_Position = vec4(aPos.xy, 0.999, 1.0); }"""
+
+    const val OES_VIEW_FS = """#version 300 es
+#extension GL_OES_EGL_image_external_essl3 : require
+precision highp float;
+in vec2 vTan;
+uniform samplerExternalOES uTex;
 uniform mat4 uTexMatrix;
-uniform vec2 uCrop;
-out vec2 vUv;
-out vec2 vQuv;
+uniform vec2 uRegion;
+uniform float uEyeX;
+uniform highp sampler2D uInv;
+uniform vec2 uField;
+uniform float uAlpha;
+uniform float uOver;        // 1: laid over what is drawn, 0: the background
+uniform float uEnhance;
+uniform float uSharp;
+uniform sampler2D uGain;
+uniform sampler2D uOffset;
+uniform vec4 uRange;
+out vec4 fragColor;
 void main() {
-    vec2 uv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);   // top-left origin like the camera quad
-    uv = 0.5 + (uv - 0.5) * uCrop;
-    vQuv = uv;
-    vUv = (uTexMatrix * vec4(uv, 0.0, 1.0)).xy;
-    gl_Position = vec4(aPos.xy, 0.999, 1.0);
+    vec2 t = vTan;
+    if (uEyeX != 0.0) for (int i = 0; i < 6; i++) t.x = vTan.x + uEyeX * texture(uInv, 0.5 + t / (2.0 * uField)).r;
+    vec2 vQuv = vec2(0.5 + t.x / (2.0 * uRegion.x), 0.5 - t.y / (2.0 * uRegion.y));   // top-left origin
+    vec2 vUv = (uTexMatrix * vec4(vQuv, 0.0, 1.0)).xy;
+    vec2 dx = dFdx(vUv), dy = dFdy(vUv);
+    vec2 e = min(vUv, 1.0 - vUv);
+    float edge = smoothstep(0.0, 0.03, min(e.x, e.y));
+    vec3 c = texture(uTex, vUv).rgb;
+    if (uEnhance > 0.5 && edge > 0.0) {
+        vec3 a = uRange.x + texture(uGain, vQuv).rgb * uRange.y;
+        vec3 b = uRange.z + texture(uOffset, vQuv).rgb * uRange.w;
+        vec3 near = (texture(uTex, vUv + dx).rgb + texture(uTex, vUv - dx).rgb + texture(uTex, vUv + dy).rgb + texture(uTex, vUv - dy).rgb) * 0.25;
+        vec3 far = (texture(uTex, vUv + dx + dy).rgb + texture(uTex, vUv - dx - dy).rgb + texture(uTex, vUv + dx - dy).rgb + texture(uTex, vUv - dx + dy).rgb
+                  + texture(uTex, vUv + 2.0 * dx).rgb + texture(uTex, vUv - 2.0 * dx).rgb + texture(uTex, vUv + 2.0 * dy).rgb + texture(uTex, vUv - 2.0 * dy).rgb) * 0.125;
+        vec3 mean = near * 0.6 + far * 0.4;
+        vec3 detail = c - near;
+        // differences as they will look after the gain: brightened noise is smoothed harder
+        float d = length(c - mean) * a.g;
+        float flat_ = 1.0 - smoothstep(0.04, 0.16, d);
+        c = mix(c, mean, flat_ * 0.85) + detail * uSharp * (1.0 - flat_);
+        c = clamp(c * a + b, 0.0, 1.0);
+    }
+    if (uOver > 0.5) fragColor = vec4(c, uAlpha * edge);
+    else fragColor = vec4(mix(vec3(0.03, 0.035, 0.045), c, edge), 1.0);
 }"""
 
     /**

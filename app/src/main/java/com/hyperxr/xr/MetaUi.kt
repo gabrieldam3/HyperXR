@@ -131,19 +131,6 @@ class MetaLibraryPanel(private val a: LauncherActions) : XrPanel(1.9f, 1.06f, ti
             addRegion(Region(r, id, { section = s; row = 0; dirty = true }))
             ly += 80f
         }
-        paint.color = Color.argb(60, 255, 255, 255)
-        c.canvas.drawRect(lx + 16f, ly + 12f, lx + 316f, ly + 14f, paint)
-        ly += 40f
-        // the store, with its coloured square
-        val st = RectF(lx, ly, lx + 330f, ly + 72f)
-        if (isHovered("store")) { paint.color = Color.argb(45, 255, 255, 255); c.canvas.drawRoundRect(st, 36f, 36f, paint) }
-        paint.color = Color.rgb(245, 150, 30)
-        val sq = RectF(st.left + 18f, st.top + 16f, st.left + 58f, st.top + 56f)
-        c.canvas.drawRoundRect(sq, 10f, 10f, paint)
-        c.canvas.drawBitmap(Glyphs.get("storefront"), null, RectF(sq.left + 7f, sq.top + 7f, sq.right - 7f, sq.bottom - 7f), bmp)
-        c.label("Loja", st.left + 74f, st.top + 19f, 29f, Color.WHITE, maxWidth = 240f, maxLines = 1)
-        addRegion(Region(st, "store", { a.openTarget("loja") }))
-
         // filter and order on the right: each tap moves to the next choice
         val rx = c.w - 400f
         dropdown(c, "filter", "filter_alt", "Filtro: " + filter.label, rx, 250f) { filter = Filter.entries[(filter.ordinal + 1) % Filter.entries.size]; row = 0 }
@@ -155,7 +142,7 @@ class MetaLibraryPanel(private val a: LauncherActions) : XrPanel(1.9f, 1.06f, ti
         val rows = (apps.size + cols - 1) / cols
         row = row.coerceIn(0, maxOf(0, rows - 3))
         if (apps.isEmpty()) {
-            val msg = if (section == Section.GAMES) "Nenhum jogo baixado. Abra a Loja para baixar." else "Nada encontrado"
+            val msg = if (section == Section.GAMES) "Nenhum jogo nesta versão." else "Nada encontrado"
             centred(c, msg, gy0 + 60f, 30f, false, dimText)
         }
         for (k in 0 until 4) {
@@ -298,8 +285,7 @@ class MetaDockPanel(private val a: LauncherActions) : XrPanel(1.5f, 0.2f, title 
         val centre = (c.w - centreW) / 2
         round(c, "vr", left, cy, s, Glyphs.get(if (a.vrOn()) "landscape" else "vrpano"), if (a.vrOn()) "Realidade mista" else "Modo VR") { a.setVr(!a.vrOn()) }
         round(c, "camera", left + s + gap, cy, s, Glyphs.get("photo_camera"), "Câmera") { a.openTarget("share") }
-        var x = centre
-        round(c, "home", x, cy, s, null, "Loja", image = logo(), fill = true) { a.openTarget("loja") }; x += s + gap
+        var x = centre + (s + gap) / 2
         // the library: a white disc with the grid in dark
         val lr = RectF(x, cy, x + s, cy + s)
         val lh = isHovered("lib")
@@ -315,13 +301,7 @@ class MetaDockPanel(private val a: LauncherActions) : XrPanel(1.5f, 0.2f, title 
 
         round(c, "bell", right, cy, s, Glyphs.get("notifications"), "Notificações", badge = com.hyperxr.social.Social.unreadTotal) { a.openTarget("messages") }
         round(c, "quick", right + s + gap, cy, s, Glyphs.get("tune"), "Ajustes rápidos") { a.openTarget("quick") }
-        // the avatar
-        val ax = right + 2 * (s + gap)
-        val me = com.hyperxr.social.Social.me
-        c.avatar(me, ax + 4f, cy + 4f, s - 8f, online = me != null)
         if (isHovered("lib")) hovered = "Biblioteca"
-        if (isHovered("me")) { hovered = "Pessoas"; paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f; paint.color = Color.WHITE; c.canvas.drawCircle(ax + s / 2, cy + s / 2, s / 2, paint); paint.style = Paint.Style.FILL }
-        addRegion(Region(RectF(ax, cy, ax + s, cy + s), "me", { a.openTarget("people") }))
         // status line: Wi-Fi, time, battery (or what the voice heard)
         val sy = cy + s + 22f
         if (voice.isNotEmpty()) { label(c, voice, c.w / 2, sy, XrTheme.accent2); return }

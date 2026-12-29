@@ -102,7 +102,7 @@ class LibraryHomePanel(private val a: LauncherActions, asWindow: Boolean) : XrPa
         val perPage = cols * rows
         val pages = maxOf(1, (apps.size + perPage - 1) / perPage)
         page = page.coerceIn(0, pages - 1)
-        if (apps.isEmpty()) c.label(if (section == Section.GAMES) "Nenhum jogo baixado. Abra a Loja para baixar." else "Nada encontrado", gx + 20f, gy + 20f, 30f, XrTheme.textDim)
+        if (apps.isEmpty()) c.label(if (section == Section.GAMES) "Nenhum jogo nesta versão." else "Nada encontrado", gx + 20f, gy + 20f, 30f, XrTheme.textDim)
         apps.drop(page * perPage).take(perPage).forEachIndexed { i, app ->
             val x = gx + (i % cols) * (cellW + gap)
             val y = gy + (i / cols) * (cellH + gap)
@@ -110,8 +110,7 @@ class LibraryHomePanel(private val a: LauncherActions, asWindow: Boolean) : XrPa
         }
         // bottom row: the store and VR switch on the left, the pages on the right
         val by = c.h - 76f
-        c.button("loja", "Loja", c.pad, by, 170f, 60f, icon = Glyphs.get("storefront")) { a.openTarget("loja") }
-        if (a.vrSwitchable()) c.button("vr", if (a.vrOn()) "Modo VR" else "Realidade mista", c.pad + 186f, by, 270f, 60f, accent = a.vrOn(), icon = Glyphs.get("vrpano")) { a.setVr(!a.vrOn()); dirty = true }
+        if (a.vrSwitchable()) c.button("vr", if (a.vrOn()) "Modo VR" else "Realidade mista", c.pad, by, 270f, 60f, accent = a.vrOn(), icon = Glyphs.get("vrpano")) { a.setVr(!a.vrOn()); dirty = true }
         if (pages > 1) {
             c.button("prev", "‹  Anterior", c.w - c.pad - 560f, by, 200f, 60f, enabled = page > 0) { page-- }
             c.label("${page + 1} de $pages", c.w - c.pad - 345f, by + 16f, 25f, XrTheme.textDim, maxWidth = 130f, maxLines = 1)
@@ -199,8 +198,6 @@ class TaskbarPanel(private val a: LauncherActions) : XrPanel(1.0f, 0.15f, title 
     private fun items(): List<Item> {
         val list = ArrayList<Item>()
         list += Item("missions", "Missões", "emoji_events", android.graphics.Color.rgb(47, 124, 246), null, false, 0) { a.openTarget("missions") }
-        list += Item("store", "Loja", "storefront", android.graphics.Color.rgb(245, 150, 30), null, false, 0) { a.openTarget("loja") }
-        list += Item("people", "Pessoas", "group", android.graphics.Color.rgb(139, 92, 246), null, false, com.hyperxr.social.Social.unreadTotal) { a.openTarget("people") }
         list += Item("camera", "Câmera", "share", android.graphics.Color.rgb(236, 72, 153), null, false, 0) { a.openTarget("share") }
         if (a.windowCount() > 0) list += Item("win", if (a.windowsMinimized()) "Mostrar janelas" else "Esconder janelas", "dashboard", android.graphics.Color.rgb(84, 96, 110), null, !a.windowsMinimized(), 0) { a.toggleWindows() }
         list += Item("|", "", null, 0, null, false, 0) {}
@@ -215,7 +212,7 @@ class TaskbarPanel(private val a: LauncherActions) : XrPanel(1.0f, 0.15f, title 
     private val icon = 84f
     private val gap = 14f
     private fun layoutWidth(): Float {
-        var w = 14f + statusW + 16f + 70f + 10f + 56f + 22f
+        var w = 14f + statusW + 16f + 56f + 22f
         for (it in items()) w += if (it.id == "|") 22f else icon + gap
         return w + 8f
     }
@@ -246,11 +243,7 @@ class TaskbarPanel(private val a: LauncherActions) : XrPanel(1.0f, 0.15f, title 
         c.image(Glyphs.get(if (wifi) "wifi" else "wifi_off"), sr.right - 40f, sr.bottom - 34f, 24f, 24f)
         addRegion(Region(sr, "status", { a.openTarget("quick") }))
         var x = sr.right + 16f
-        // avatar and the bell
-        val me = com.hyperxr.social.Social.me
-        c.avatar(me, x, top + (bh - 64f) / 2, 64f, online = me != null)
-        addRegion(Region(android.graphics.RectF(x, top, x + 64f, c.h), "me", { a.openTarget("people") }))
-        x += 70f + 10f
+        // the bell
         c.roundIconButton("bell", Glyphs.get("notifications"), x, top + (bh - 56f) / 2, 56f) { a.openTarget("messages") }
         x += 56f + 22f
         if (voice.isNotEmpty()) {

@@ -831,7 +831,12 @@ class SpatialLauncher(override val activity: android.app.Activity, private val r
         windows += w
     }
 
+    /** Lean build: the panels of the parts left out, wherever a button or the voice still asks for one. */
+    private val leftOut = setOf("loja", "people", "files", "gallery", "importapk", "opengames", "emulators", "appworld",
+        "handlab", "ocean", "catgame", "mc_questcraft", "mc_gorillacraft")
+
     private fun openSystem(target: String) {
+        if (target in leftOut) return
         val head = ctx.input.head
         val w: XrPanel = when (target) {
             "settings" -> SettingsHubPanel(this) { openSystem(it) }
@@ -881,7 +886,12 @@ class SpatialLauncher(override val activity: android.app.Activity, private val r
      * In mixed reality the UI sits further away (real furniture is close around you); in VR the
      * usual distance. The heights scale with it, so everything keeps its angle in the view.
      */
-    private fun uiFar() = if (::ctx.isInitialized && !vrOn()) 1.35f else 1f
+    private fun uiFar() = when {
+        !::ctx.isInitialized || vrOn() -> 1f
+        // at real size the same distance as in VR reads well; stretched, it needed the extra step back
+        app.settings.current.graphics.trueScale -> 1.1f
+        else -> 1.35f
+    }
 
     /** The bar is the window's handle: dragging it moves the window placed right above it. */
     private fun placeAbove(w: SpatialWindow, c: XrPanel) {

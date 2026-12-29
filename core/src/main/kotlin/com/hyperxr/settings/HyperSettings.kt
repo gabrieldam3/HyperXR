@@ -28,7 +28,7 @@ enum class ControllerAction { SELECT, BACK, MENU, GRAB, RECENTER, NONE }
 @Serializable
 data class GraphicsSettings(
     /** Fraction of the native per-eye resolution used for eye buffers. */
-    val renderScale: Float = 0.85f,
+    val renderScale: Float = 1.1f,
     val targetFps: Int = 60,
     val msaaSamples: Int = 2,
     val lensDistortion: Boolean = true,
@@ -46,14 +46,18 @@ data class GraphicsSettings(
     val viewerId: String = "vrbox-1",
     val screenToLensMm: Float = 42f,
     val trayToLensMm: Float = 35f,
-    /** Camera image fills each eye completely (centre crop). Off = true angular size (smaller image). */
+    /** Everything at its real size: the picture is laid out for the headset's lenses, not stretched to fill them. */
+    val trueScale: Boolean = true,
+    /** Mixed reality through the ultra-wide lens: sees more, but without ARCore (no walking around, no depth). */
+    val wideCamera: Boolean = true,
+    /** Without [trueScale]: camera image fills each eye completely (centre crop), or keeps its angular size. */
     val passthroughFill: Boolean = true,
     /** NPU passthrough enhancement: the camera image restored, tone-mapped, cleaned and sharpened live. */
     val npuEnhance: Boolean = true,
     /** How strong the enhancement is, 0..1. */
     val enhanceStrength: Float = 0.8f,
-    /** Stereo (IPD) for virtual content over the mono camera image. Off keeps it aligned with reality. */
-    val stereoInMixedReality: Boolean = false,
+    /** 3D over the camera: each eye gets its own view of the menus and, by estimated distances, of the room. */
+    val stereoInMixedReality: Boolean = true,
     /** VR boundary warning: fade the camera in near real obstacles (needs ARCore Depth). */
     val vrBoundary: Boolean = true,
     /** The OS-style boot animation when HyperXR starts. */
@@ -231,7 +235,7 @@ data class RuntimeSettings(
 @Serializable
 data class LauncherSettings(
     /** HyperBot, the little robot on your table (App-to-World). */
-    val hyperBot: Boolean = true,
+    val hyperBot: Boolean = false,
     val mode: LauncherMode = LauncherMode.HYPER,
     val pinned: List<String> = DEFAULT_PINNED,
     val recents: List<String> = emptyList(),
@@ -278,7 +282,7 @@ data class HyperSettings(
     val onboarding: OnboardingSettings = OnboardingSettings(),
 ) {
     companion object {
-        const val CURRENT_VERSION = 5
+        const val CURRENT_VERSION = 6
 
         /** Settings saved by an older version, brought to the current defaults where they changed. */
         fun migrate(s: HyperSettings): HyperSettings {
@@ -292,6 +296,11 @@ data class HyperSettings(
             if (m.version < 3) m = m.copy(controllers = m.controllers.copy(dwellClick = false))
             // v5: back to the pinch click (point-and-push stays available as an option)
             if (m.version < 5) m = m.copy(handTracking = m.handTracking.copy(clickGesture = ClickGesture.PINCH))
+            // v6: real size and 3D in mixed reality, and the table robot out of the way of the menus
+            if (m.version < 6) m = m.copy(
+                graphics = m.graphics.copy(renderScale = 1.1f, trueScale = true, wideCamera = true, passthroughFill = true, stereoInMixedReality = true),
+                launcher = m.launcher.copy(hyperBot = false),
+            )
             return if (m.version < CURRENT_VERSION) m.copy(version = CURRENT_VERSION) else m
         }
     }

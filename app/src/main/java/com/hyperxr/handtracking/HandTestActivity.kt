@@ -55,9 +55,11 @@ class HandTestActivity : Activity() {
     @SuppressLint("MissingPermission")
     private fun openCamera() {
         val cm = getSystemService(CameraManager::class.java)
-        val id = try {
-            cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraMetadata.LENS_FACING_BACK }
+        // the same lens the headset uses
+        val picked = try {
+            (if (HyperXRApp.instance.settings.current.graphics.wideCamera) com.hyperxr.mixedreality.BackCamera.wide(cm) else null) ?: com.hyperxr.mixedreality.BackCamera.main(cm)
         } catch (t: Throwable) { null } ?: run { view.message = "Sem câmera traseira ou sem permissão de câmera"; return }
+        val id = picked.id
         val ch = cm.getCameraCharacteristics(id)
         val map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return
         val size = map.getOutputSizes(ImageFormat.YUV_420_888).minByOrNull { kotlin.math.abs(it.width - 640) + kotlin.math.abs(it.height - 480) } ?: return

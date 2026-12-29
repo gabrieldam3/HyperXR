@@ -67,8 +67,9 @@ class SettingsHubPanel(private val a: LauncherActions, private val open: (String
         )),
         Category("guardian", "fence", "Limite", "Aviso de limite, passthrough", listOf(
             Item.Toggle("Aviso de limite", "Mostra a câmera perto de obstáculos (ARCore Depth)", { it.graphics.vrBoundary }) { s, v -> s.copy(graphics = s.graphics.copy(vrBoundary = v)) },
-            Item.Toggle("Câmera preenchendo a visão", "Passthrough sem bordas", { it.graphics.passthroughFill }) { s, v -> s.copy(graphics = s.graphics.copy(passthroughFill = v)) },
-            Item.Toggle("3D na realidade mista", "Distância entre os olhos sobre a câmera", { it.graphics.stereoInMixedReality }) { s, v -> s.copy(graphics = s.graphics.copy(stereoInMixedReality = v)) },
+            Item.Toggle("Câmera ultra-angular", "Vê mais; vale na próxima entrada no óculos", { it.graphics.wideCamera }) { s, v -> s.copy(graphics = s.graphics.copy(wideCamera = v)) },
+            Item.Toggle("Tamanho real", "Quarto e menus sem ampliação", { it.graphics.trueScale }) { s, v -> s.copy(graphics = s.graphics.copy(trueScale = v)) },
+            Item.Toggle("3D na realidade mista", "Uma imagem para cada olho", { it.graphics.stereoInMixedReality }) { s, v -> s.copy(graphics = s.graphics.copy(stereoInMixedReality = v)) },
         )),
         Category("personalization", "edit", "Personalização", "Ambiente virtual", listOf(
             Item.Action("Ambientes", "Escolher o ambiente ao seu redor") { open("environments") },
@@ -79,11 +80,9 @@ class SettingsHubPanel(private val a: LauncherActions, private val open: (String
         )),
         Category("storage", "storage", "Armazenamento", storageText(), listOf(
             Item.Info("Livre") { storageText() },
-            Item.Action("Arquivos", "Abrir o gerenciador de arquivos") { open("files") },
         )),
-        Category("apps", "apps", "Apps", "Apps Android, Corrigir APK", listOf(
+        Category("apps", "apps", "Apps", "Apps Android e apps XR", listOf(
             Item.Action("Apps Android", "Abrir apps instalados em janelas") { open("androidapps") },
-            Item.Action("Corrigir APK", "Fazer jogos de Quest e Daydream rodarem") { open("importapk") },
             Item.Action("Apps XR", "Apps OpenXR instalados") { open("xrapps") },
         )),
         Category("notifications", "notifications", "Notificações", "Mensagens do sistema", listOf(

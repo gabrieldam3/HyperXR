@@ -54,6 +54,15 @@ class StereoCompositor {
 
     fun aspect(): Float = eyeW.toFloat() / eyeH
 
+    private val pxPerMm get() = xdpi / 25.4f
+
+    /** Real size: how far up the lens shows the screen (its edge, or the lens' own view when that ends first). */
+    fun realTanV(g: GraphicsSettings): Float {
+        val edge = if (g.lensDistortion) LensView.viewTangent(screenH / 2f / pxPerMm, g.screenToLensMm, g.distortionK1, g.distortionK2)
+            else screenH / 2f / pxPerMm / g.screenToLensMm.coerceAtLeast(1f)
+        return minOf(edge, tanHalfFov(g))
+    }
+
     /** Tangents the eye textures were rendered with this frame (set by the engine). */
     var eyeTanH = 1f
     var eyeTanV = 1f
@@ -74,7 +83,6 @@ class StereoCompositor {
         GLES30.glBindVertexArray(vao)
         val halfW = screenW / 2
         // Lens centre offset from the half-screen centre, in output UV units.
-        val pxPerMm = xdpi / 25.4f
         val lensOffsetPx = (g.lensSeparationMm / 2f) * pxPerMm
         val tanV = eyeTanV
         val tanH = eyeTanH
@@ -87,8 +95,12 @@ class StereoCompositor {
                 // left eye lens sits right of its half-screen centre (towards the nose) and vice versa
                 val centerPx = if (eye == 0) halfW - lensOffsetPx else lensOffsetPx
                 GLES30.glUniform2f(u.getValue("uLensCenter"), (centerPx / halfW).coerceIn(0.2f, 0.8f), 0.5f)
-                // map output UV to tangent space so that the viewport width spans ~2*tanH
-                GLES30.glUniform2f(u.getValue("uScale"), 2f * tanH, 2f * tanV)
+                // output UV to lens tangents: from the screen's real size and distance (what the eye
+                // sees has its real size), or so that the viewport width spans ~2*tanH
+                if (g.trueScale) {
+                    val pxPerTan = pxPerMm * g.screenToLensMm.coerceAtLeast(1f)
+                    GLES30.glUniform2f(u.getValue("uScale"), halfW / pxPerTan, screenH / pxPerTan)
+                } else GLES30.glUniform2f(u.getValue("uScale"), 2f * tanH, 2f * tanV)
                 GLES30.glUniform2f(u.getValue("uScaleIn"), 1f / (2f * tanH), 1f / (2f * tanV))
                 GLES30.glUniform2f(u.getValue("uK"), g.distortionK1, g.distortionK2)
                 GLES30.glUniform1f(u.getValue("uChroma"), 0.006f)

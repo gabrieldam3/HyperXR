@@ -115,6 +115,8 @@ class EyeView {
     val planes = FloatArray(24)
     /** 0 = left, 1 = right (picks the half of a stereo 360 frame). */
     var index = 0
+    /** Metres from the head's centre (where the camera's view is taken from) to this eye, to the right. */
+    var offsetX = 0f
 
     fun update() {
         Matrix.multiplyMM(viewProj, 0, proj, 0, view, 0)
@@ -167,7 +169,9 @@ class SceneRenderer {
     private lateinit var skyProg: Program
     private lateinit var panoProg: Program
     private lateinit var panoOesProg: Program
-    private lateinit var oesFullProg: Program
+    private lateinit var oesViewProg: Program
+    /** How near things are in the camera image, for the 3D of the room and the hands. */
+    val parallax = ParallaxTexture()
     private lateinit var guardProg: Program
     private lateinit var dimProg: Program
     /** 0..1: how much the camera image is darkened behind the UI ("dimmed MR"). */
@@ -221,7 +225,8 @@ class SceneRenderer {
         skyProg = Program(Gl.compile(Shaders.SKY_VS, Shaders.SKY_FS, "sky"))
         panoProg = Program(Gl.compile(Shaders.SKY_VS, Shaders.PANO_FS, "pano"))
         panoOesProg = Program(Gl.compile(Shaders.SKY_VS, Shaders.PANO_OES_FS, "pano-oes"))
-        oesFullProg = Program(Gl.compile(Shaders.OES_FULL_VS, Shaders.OES_FS, "oes-full"))
+        oesViewProg = Program(Gl.compile(Shaders.OES_VIEW_VS, Shaders.OES_VIEW_FS, "oes-view"))
+        parallax.reset()
         guardProg = Program(Gl.compile(Shaders.GUARD_VS, Shaders.GUARD_FS, "guard"))
         dimProg = Program(Gl.compile(Shaders.DIM_VS, Shaders.DIM_FS, "dim"))
         fullVao = IntArray(1).also { GLES30.glGenVertexArrays(1, it, 0) }[0]
@@ -426,41 +431,30 @@ class SceneRenderer {
         GLES30.glDepthMask(true)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     }
-
-    private fun drawCameraFull(eye: EyeView, camera: CameraImageSource) {
-        val (cropU, cropV) = fillCrop(eye.proj[5] / eye.proj[0], camera)
-        GLES30.glUseProgram(oesFullProg.id)
-        GLES30.glUniformMatrix4fv(oesFullProg.u("uTexMatrix"), 1, false, camera.texMatrix, 0)
-        GLES30.glUniform2f(oesFullProg.u("uCrop"), cropU, cropV)
-        GLES30.glUniform1f(oesFullProg.u("uAlpha"), 1f)
-        enhancer?.bind(oesFullProg) ?: GLES30.glUniform1f(oesFullProg.u("uEnhance"), 0f)
+    /** The camera image as this eye sees it (see OES_VIEW_FS): the background, or over the scene at [over]. */
+    private fun drawCameraFull(eye: EyeView, camera: CameraImageSource, over: Float = -1f) {
+        val p = oesViewProg
+        val back = over < 0f
+        GLES30.glUseProgram(p.id)
+        GLES30.glUniformMatrix4fv(p.u("uTexMatrix"), 1, false, camera.texMatrix, 0)
+        GLES30.glUniform4f(p.u("uEyeTan"), 1f / eye.proj[0], 1f / eye.proj[5], eye.proj[8] / eye.proj[0], eye.proj[9] / eye.proj[5])
+        GLES30.glUniform2f(p.u("uRegion"), camera.regionTanX, camera.regionTanY)
+        GLES30.glUniform1f(p.u("uAlpha"), over.coerceIn(0f, 1f))
+        GLES30.glUniform1f(p.u("uOver"), if (back) 0f else 1f)
+        // every sampler has its own unit, used or not: two kinds of texture on one unit are an error
+        GLES30.glUniform1i(p.u("uTex"), 0); GLES30.glUniform1i(p.u("uGain"), 1); GLES30.glUniform1i(p.u("uOffset"), 2); GLES30.glUniform1i(p.u("uInv"), 3)
+        val deep = back && parallax.active && parallax.texture != 0
+        GLES30.glUniform1f(p.u("uEyeX"), if (deep) eye.offsetX else 0f)
+        GLES30.glUniform2f(p.u("uField"), parallax.field.tanX, parallax.field.tanY)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (deep) parallax.texture else whiteTexture)
+        val e = enhancer
+        if (back && e != null) e.bind(p) else GLES30.glUniform1f(p.u("uEnhance"), 0f)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, camera.textureId)
-        GLES30.glUniform1i(oesFullProg.u("uTex"), 0)
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glDepthMask(false)
-        GLES30.glBindVertexArray(fullVao)
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
-        GLES30.glBindVertexArray(0)
-        GLES30.glDepthMask(true)
-        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
-    }
-
-    /** The camera image over everything drawn so far, at [alpha] (HyperGuardian's safety view). */
-    fun drawCameraOverlay(eye: EyeView, camera: CameraImageSource, alpha: Float) {
-        val (cropU, cropV) = fillCrop(eye.proj[5] / eye.proj[0], camera)
-        GLES30.glUseProgram(oesFullProg.id)
-        GLES30.glUniformMatrix4fv(oesFullProg.u("uTexMatrix"), 1, false, camera.texMatrix, 0)
-        GLES30.glUniform2f(oesFullProg.u("uCrop"), cropU, cropV)
-        GLES30.glUniform1f(oesFullProg.u("uAlpha"), alpha.coerceIn(0f, 1f))
-        GLES30.glUniform1f(oesFullProg.u("uEnhance"), 0f)
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-        GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, camera.textureId)
-        GLES30.glUniform1i(oesFullProg.u("uTex"), 0)
-        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
-        GLES30.glDepthMask(false)
-        GLES30.glEnable(GLES30.GL_BLEND)
-        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        if (!back) { GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA) }
         GLES30.glBindVertexArray(fullVao)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
         GLES30.glBindVertexArray(0)
@@ -468,6 +462,9 @@ class SceneRenderer {
         GLES30.glDepthMask(true)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     }
+
+    /** The camera image over everything drawn so far, at [alpha] (HyperGuardian's safety view). */
+    fun drawCameraOverlay(eye: EyeView, camera: CameraImageSource, alpha: Float) = drawCameraFull(eye, camera, alpha)
 
     /**
      * Boundary warning over the VR scene: blends the camera in where depth says an obstacle is
