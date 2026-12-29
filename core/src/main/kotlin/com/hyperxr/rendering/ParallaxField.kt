@@ -126,17 +126,17 @@ class ParallaxField(val w: Int = 80, val h: Int = 64, val tanX: Float = 1.6f, va
     }
 
     companion object {
-        const val STEPS = 6
+        const val STEPS = 8
         private const val WALL_M = 2.4f
         private const val FLOOR_M = 1.1f
         private const val CEILING_M = 1.4f
         private const val FAR = 0.2f
         private const val NEAR = 1.2f
         private const val HAND_NEAR = 4f
-        private const val FINGER_R = 0.018f
+        private const val FINGER_R = 0.014f
         private const val ARM_R = 0.045f
         private const val FOREARM_M = 0.3f
         /** Metres around the hand over which the distance eases back, wide enough for the steps to settle. */
-        private const val EASE_M = 0.075f
+        private const val EASE_M = 0.045f
     }
 }

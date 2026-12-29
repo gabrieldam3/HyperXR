@@ -214,7 +214,7 @@ uniform vec4 uRange;
 out vec4 fragColor;
 void main() {
     vec2 t = vTan;
-    if (uEyeX != 0.0) for (int i = 0; i < 6; i++) t.x = vTan.x + uEyeX * texture(uInv, 0.5 + t / (2.0 * uField)).r;
+    if (uEyeX != 0.0) for (int i = 0; i < 8; i++) t.x = vTan.x + uEyeX * texture(uInv, 0.5 + t / (2.0 * uField)).r;
     vec2 vQuv = vec2(0.5 + t.x / (2.0 * uRegion.x), 0.5 - t.y / (2.0 * uRegion.y));   // top-left origin
     vec2 vUv = (uTexMatrix * vec4(vQuv, 0.0, 1.0)).xy;
     vec2 dx = dFdx(vUv), dy = dFdy(vUv);
